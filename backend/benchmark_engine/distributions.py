@@ -56,7 +56,10 @@ def _unavailable_synthetic(workflow_id: str, score: int | None, references: list
     }
 
 
-def benchmark_for_workflow(workflow_id: str, score: int | None, *, complete_workflow: bool = True) -> dict:
+def benchmark_for_workflow(
+    workflow_id: str, score: int | None, *, complete_workflow: bool = True,
+    evaluation_method: str = "deterministic",
+) -> dict:
     benchmarks = registry_items("benchmark_registry.json", "benchmarks")
     benchmark_by_id = {item["id"]: item for item in benchmarks}
     references = [
@@ -65,6 +68,10 @@ def benchmark_for_workflow(workflow_id: str, score: int | None, *, complete_work
         if reference_id in benchmark_by_id
     ]
     benchmark_id = WORKFLOW_BENCHMARK_MAP.get(workflow_id)
+    if evaluation_method == "hybrid":
+        result = _unavailable_synthetic(workflow_id, score, references)
+        result["reason"] = "Hybrid scores are not comparable with the deterministic AIHC synthetic reference."
+        return result
     if benchmark_id is None:
         return _unavailable_synthetic(workflow_id, score, references)
     benchmark = benchmark_by_id.get(benchmark_id)

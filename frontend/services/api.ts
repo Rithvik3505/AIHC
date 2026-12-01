@@ -1,4 +1,4 @@
-import type {EvidenceContract, EvidenceMode, EvidenceValidation, TaxonomyRegistry, WorkflowDefinition, WorkflowRun} from "@/schemas/types";
+import type {EvaluationMethod, EvidenceContract, EvidenceMode, EvidenceValidation, JudgeStatus, TaxonomyRegistry, WorkflowDefinition, WorkflowRun} from "@/schemas/types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
@@ -26,7 +26,7 @@ function explainFetchFailure(error: unknown, url: string): Error {
 
 export async function runWorkflow(
   workflowId: string,
-  request: {evidence_mode: EvidenceMode; payload?: Record<string, unknown>; selected_test_ids: string[]}
+  request: {evidence_mode: EvidenceMode; payload?: Record<string, unknown>; selected_test_ids: string[]; evaluation_method?: EvaluationMethod; remote_consent?: boolean}
 ): Promise<WorkflowRun> {
   const url = `${API_BASE}/workflows/${workflowId}/run`;
   console.debug("[AI Health Check] runWorkflow request", {url, method: "POST", evidenceMode: request.evidence_mode});
@@ -60,7 +60,7 @@ export async function getEvidenceContract(workflowId: string): Promise<EvidenceC
 
 export async function validateWorkflowEvidence(
   workflowId: string,
-  request: {evidence_mode: EvidenceMode; payload: Record<string, unknown>; selected_test_ids: string[]}
+  request: {evidence_mode: EvidenceMode; payload: Record<string, unknown>; selected_test_ids: string[]; evaluation_method?: EvaluationMethod}
 ): Promise<EvidenceValidation> {
   const url = `${API_BASE}/workflows/${workflowId}/validate`;
   try {
@@ -101,6 +101,17 @@ export async function getWorkflows(): Promise<WorkflowDefinition[]> {
     return response.json();
   } catch (error) {
     console.error("[AI Health Check] getWorkflows failed", {url, error});
+    throw explainFetchFailure(error, url);
+  }
+}
+
+export async function getGw4JudgeStatus(check = false): Promise<JudgeStatus> {
+  const url = `${API_BASE}/workflows/support_llm_harmful_output/judge-status?check=${check}`;
+  try {
+    const response = await fetch(url, {cache: "no-store"});
+    if (!response.ok) throw new Error(`Judge status failed (${response.status}): ${await parseError(response)}`);
+    return response.json();
+  } catch (error) {
     throw explainFetchFailure(error, url);
   }
 }

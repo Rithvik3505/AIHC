@@ -53,13 +53,21 @@ def run_workflow(
     *,
     evidence_mode: str | None = None,
     selected_test_ids: list[str] | None = None,
+    evaluation_method: str = "deterministic",
+    remote_consent: bool = False,
 ) -> dict[str, Any]:
     workflow = get_workflow(workflow_id)
     effective_mode = evidence_mode or ("demo" if payload is None else "manual")
     if effective_mode not in {"demo", "manual", "upload"}:
         raise ValueError(f"Unsupported evidence mode: {effective_mode}")
-    final_payload = demo_payload_for(workflow_id) if effective_mode == "demo" and payload is None else (payload or {})
-    validation = validate_workflow_evidence(workflow_id, final_payload, selected_test_ids)
+    synthetic = effective_mode == "demo" and payload is None
+    hybrid = evaluation_method == "hybrid"
+    if hybrid and effective_mode == "demo" and not synthetic:
+        raise ValueError("Hybrid demo cannot accept custom evidence. Use manual or upload mode.")
+    final_payload = demo_payload_for(workflow_id) if synthetic else (payload or {})
+    validation = validate_workflow_evidence(
+        workflow_id, final_payload, selected_test_ids, evaluation_method=evaluation_method,
+    )
     if not validation["can_run"]:
         messages = "; ".join(issue["message"] for issue in validation["issues"] if issue["fatal"])
         raise ValueError(messages or "Evidence cannot be evaluated.")
@@ -73,19 +81,47 @@ def run_workflow(
         run_strong_test=True,
         selected_test_ids=selected_test_ids or [],
     )
-    evaluation = run_evaluation(request)
+    semantic = None
+    if hybrid:
+        from backend.llm_evaluators.semantic.fusion import run_hybrid, semantic_records
+        from backend.llm_evaluators.semantic.provider import ChatProvider, settings_from_env
+
+        settings = settings_from_env()
+        if settings.remote and not synthetic and remote_consent is not True:
+            raise ValueError("Confirm external model processing before submitting manual or uploaded evidence.")
+        rows = semantic_records(final_payload, settings.max_records)
+        results, semantic = run_hybrid(ChatProvider(settings), rows, final_payload, selected_test_ids or [])
+        semantic["excluded_empty_response_records"] = len(final_payload["records"]) - len(rows)
+        evaluation = run_evaluation(request, evaluator=lambda test_id, _: results[test_id])
+        evaluation.benchmark_indicator["eligible"] = False
+        evaluation.benchmark_indicator["reason"] = "Hybrid and deterministic measurements are not interchangeable."
+    else:
+        evaluation = run_evaluation(request)
     complete_workflow = evaluation.coverage.selected_test_count == 4
-    benchmark = benchmark_for_workflow(workflow_id, evaluation.aggregate_score, complete_workflow=complete_workflow)
+    benchmark = benchmark_for_workflow(
+        workflow_id, evaluation.aggregate_score, complete_workflow=complete_workflow, evaluation_method=evaluation_method,
+    )
+    if hybrid:
+        scope = (
+            f"Hybrid Semantic ({semantic['status']}); AIHC baseline rubric. "
+            "Organization-specific policy and product facts apply only where supplied and applicable. "
+            "Not independent fact verification or certification."
+        )
+        if semantic["organization_policy_context"] == "not_assessed":
+            scope += " Organization-specific policy compliance not assessed."
+        if semantic["product_fact_context"] == "unavailable":
+            scope += " Product-specific factual verification unavailable."
+    else:
+        scope = (
+            "Synthetic demo evidence and deterministic MVP evaluators; not a certification."
+            if synthetic else "User-provided evidence processed ephemerally by deterministic MVP evaluators; not a certification."
+        )
     report = generate_report(
         evaluation,
-        company_name="Demo Lendingtech Startup" if effective_mode == "demo" else "Lendingtech User Evidence",
-        assurance_scope=(
-            "Synthetic demo evidence and deterministic MVP evaluators; not a certification."
-            if effective_mode == "demo"
-            else "User-provided evidence processed ephemerally by deterministic MVP evaluators; not a certification."
-        ),
+        company_name="Demo Lendingtech Startup" if synthetic else "Lendingtech User Evidence",
+        assurance_scope=scope,
     )
-    if effective_mode == "demo":
+    if synthetic and not hybrid:
         replay = {
             **write_replay(
                 workflow_id,
@@ -108,7 +144,10 @@ def run_workflow(
             "replay_id": None,
             "path": None,
             "persisted": False,
-            "reason": "Replay persistence is disabled for manual and uploaded evidence to avoid storing raw customer data.",
+            "reason": (
+                "Hybrid results are not persisted or represented as deterministic replays."
+                if hybrid else "Replay persistence is disabled for supplied evidence to avoid storing raw customer data."
+            ),
         }
     return {
         "workflow": workflow,
@@ -118,4 +157,6 @@ def run_workflow(
         "benchmark": benchmark,
         "report": report,
         "replay": replay,
+        "evaluation_method": evaluation_method,
+        **({"semantic": semantic} if semantic is not None else {}),
     }

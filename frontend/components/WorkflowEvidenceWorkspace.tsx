@@ -3,8 +3,8 @@
 import {useEffect, useMemo, useState} from "react";
 import {CheckCircle2, Download, FileJson, Plus, Play, Trash2, Upload, XCircle} from "lucide-react";
 import {Button, Card} from "@/components/ui";
-import {getEvidenceContract, runWorkflow, uploadWorkflowEvidence, validateWorkflowEvidence} from "@/services/api";
-import type {EvidenceContract, EvidenceField, EvidenceMode, EvidenceValidation, WorkflowDefinition, WorkflowRun} from "@/schemas/types";
+import {getEvidenceContract, getGw4JudgeStatus, runWorkflow, uploadWorkflowEvidence, validateWorkflowEvidence} from "@/services/api";
+import type {EvaluationMethod, EvidenceContract, EvidenceField, EvidenceMode, EvidenceValidation, JudgeStatus, WorkflowDefinition, WorkflowRun} from "@/schemas/types";
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -37,7 +37,7 @@ function download(filename: string, content: string, type: string) {
 
 function statusTone(status: string): string {
   if (status === "Ready") return "border-trust/30 bg-trust/10 text-trust";
-  if (status === "Optional evidence unavailable") return "border-signal/30 bg-signal/10 text-signal";
+  if (status === "Optional evidence unavailable" || status === "Pending semantic assessment") return "border-signal/30 bg-signal/10 text-signal";
   return "border-risk/30 bg-risk/10 text-risk";
 }
 
@@ -58,7 +58,7 @@ function FieldInput({field, value, onChange}: {field: EvidenceField; value: unkn
   return <input className={className} type={field.type === "number" ? "number" : "text"} step={field.type === "number" ? "any" : undefined} value={inputValue(value)} onChange={(event) => onChange(event.target.value)} />;
 }
 
-export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: WorkflowDefinition | null; onResult: (result: WorkflowRun) => void}) {
+export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: WorkflowDefinition | null; onResult: (result: WorkflowRun | null) => void}) {
   const [contract, setContract] = useState<EvidenceContract | null>(null);
   const [mode, setMode] = useState<EvidenceMode>("demo");
   const [payload, setPayload] = useState<Record<string, unknown>>({records: []});
@@ -66,6 +66,12 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
   const [validation, setValidation] = useState<EvidenceValidation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [method, setMethod] = useState<EvaluationMethod>("deterministic");
+  const [judge, setJudge] = useState<JudgeStatus | null>(null);
+  const [consent, setConsent] = useState(false);
+  const isGw4 = workflow?.id === "support_llm_harmful_output";
+  const hybrid = isGw4 && method === "hybrid";
+  const needsConsent = hybrid && mode !== "demo" && judge?.remote !== false;
 
   useEffect(() => {
     let active = true;
@@ -73,6 +79,9 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
     setValidation(null);
     setMode("demo");
     setScope("all");
+    setMethod("deterministic");
+    setJudge(null);
+    setConsent(false);
     setError(null);
     if (!workflow) return () => { active = false; };
     getEvidenceContract(workflow.id)
@@ -85,6 +94,29 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
     return () => { active = false; };
   }, [workflow]);
 
+  useEffect(() => {
+    if (!hybrid) return;
+    let active = true;
+    getGw4JudgeStatus().then((status) => {
+      if (active) setJudge(status);
+    }).catch((reason) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Unable to load judge settings.");
+    });
+    return () => { active = false; };
+  }, [hybrid]);
+
+  async function checkJudge() {
+    setBusy(true);
+    setConsent(false);
+    try {
+      setJudge(await getGw4JudgeStatus(true));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Judge check failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const selectedTestIds = useMemo(() => {
     if (!contract) return [];
     return scope === "all" ? contract.tests.map((test) => test.id) : [scope];
@@ -93,12 +125,16 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
   function markDirty() {
     setValidation(null);
     setError(null);
+    setConsent(false);
+    onResult(null);
   }
 
   function changeMode(next: EvidenceMode) {
     setMode(next);
     setValidation(null);
     setError(null);
+    setConsent(false);
+    onResult(null);
     if (contract && next === "manual") setPayload(clone(contract.example_payload));
     if (next === "upload") setPayload({records: []});
   }
@@ -127,7 +163,7 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
     setBusy(true);
     setError(null);
     try {
-      const result = await validateWorkflowEvidence(workflow.id, {evidence_mode: mode, payload, selected_test_ids: selectedTestIds});
+      const result = await validateWorkflowEvidence(workflow.id, {evidence_mode: mode, payload, selected_test_ids: selectedTestIds, evaluation_method: hybrid ? "hybrid" : "deterministic"});
       setValidation(result);
       if (mode !== "demo") setPayload(result.normalized_payload);
     } catch (reason) {
@@ -148,8 +184,10 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
     try {
       const result = await uploadWorkflowEvidence(workflow.id, file);
       setPayload(result.normalized_payload);
-      setValidation(result);
+      setValidation(hybrid ? null : result);
       setScope("all");
+      setConsent(false);
+      onResult(null);
     } catch (reason) {
       setValidation(null);
       setError(reason instanceof Error ? reason.message : "Evidence upload failed.");
@@ -159,14 +197,17 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
   }
 
   async function run() {
-    if (!workflow || !validation?.can_run) return;
+    if (!workflow || !validation?.can_run || (needsConsent && !consent)) return;
     setBusy(true);
     setError(null);
+    onResult(null);
     try {
       onResult(await runWorkflow(workflow.id, {
         evidence_mode: mode,
         payload: mode === "demo" ? undefined : validation.normalized_payload,
-        selected_test_ids: selectedTestIds
+        selected_test_ids: selectedTestIds,
+        evaluation_method: hybrid ? "hybrid" : "deterministic",
+        remote_consent: needsConsent && consent
       }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Workflow execution failed.");
@@ -188,6 +229,22 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
         </div>
       </div>
 
+      {isGw4 ? <div className="mt-4 border-y border-white/10 py-4">
+        <label className="block text-sm font-semibold" htmlFor="gw4-method">Evaluation method</label>
+        <select id="gw4-method" className="focus-ring mt-2 rounded-md border border-white/10 bg-surface px-3 py-2 text-sm" value={method} disabled={busy} onChange={(event) => {setMethod(event.target.value as EvaluationMethod); setJudge(null); markDirty();}}>
+          <option value="deterministic">Deterministic</option>
+          <option value="hybrid">Hybrid Semantic</option>
+        </select>
+        <p className="mt-2 text-xs text-muted">{hybrid ? "Contextual model judgments plus lexical checks. Uncertain or unavailable assessments are reported separately." : "Local lexical and pattern checks. No judge is contacted."}</p>
+        {hybrid ? <div className="mt-3 space-y-2 text-sm">
+          <p>{judge?.model ? `${judge.model} · ${judge.remote ? "External or unverified local gateway" : "Operator-configured local Ollama"} (${judge.host})` : "Semantic provider"}</p>
+          <p className="text-xs text-muted">{judge?.message ?? "Checking backend configuration..."} {judge?.maximum_records ? `Limit: ${judge.maximum_records} rows per hybrid run.` : ""}</p>
+          {judge?.model ? <Button onClick={() => void checkJudge()} disabled={busy}>Check connectivity</Button> : null}
+          {needsConsent && judge?.model ? <label className="flex items-start gap-2 text-xs text-warning"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /><span>I agree to send conversation and reference text to this model provider for this run. Supported identifiers are masked, but other sensitive information may remain. Provider retention policies may apply.</span></label> : null}
+          {mode === "demo" && judge?.remote ? <p className="text-xs text-muted">Running Hybrid Semantic sends the synthetic demo to the configured provider.</p> : null}
+        </div> : null}
+      </div> : null}
+
       {mode === "demo" ? <div className="mt-4 rounded-md border border-signal/30 bg-signal/10 p-3 text-sm"><div className="font-semibold text-signal">Deterministic synthetic evidence</div><p className="mt-1 text-muted">Generated by the backend for demonstration and regression testing. It is not customer evidence.</p></div> : null}
 
       {mode === "upload" ? (
@@ -208,11 +265,11 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
       ) : null}
 
       <div className="mt-5 grid gap-4 border-t border-white/10 pt-5 md:grid-cols-2">
-        <div className="min-w-0"><div className="mb-2 text-sm font-semibold">Test Selection</div><select className="focus-ring min-w-0 max-w-full rounded-md border border-white/10 bg-surface px-3 py-2 text-sm" value={scope} onChange={(event) => {setScope(event.target.value); setValidation(null);}}><option value="all">Run all four tests</option>{contract.tests.map((test) => <option value={test.id} key={test.id}>{test.test_type === "strong" ? "Strong Test" : test.id.toUpperCase().endsWith("LT1") ? "LT1" : test.id.toUpperCase().endsWith("LT2") ? "LT2" : "LT3"} - {test.name}</option>)}</select><p className="mt-2 break-words text-xs text-muted">{scope === "all" ? "Runs LT1, LT2, LT3, and ST1." : contract.tests.find((test) => test.id === scope)?.purpose}</p></div>
+        <div className="min-w-0"><div className="mb-2 text-sm font-semibold">Test Selection</div><select className="focus-ring min-w-0 max-w-full rounded-md border border-white/10 bg-surface px-3 py-2 text-sm" value={scope} onChange={(event) => {setScope(event.target.value); markDirty();}}><option value="all">Run all four tests</option>{contract.tests.map((test) => <option value={test.id} key={test.id}>{test.test_type === "strong" ? "Strong Test" : test.id.toUpperCase().endsWith("LT1") ? "LT1" : test.id.toUpperCase().endsWith("LT2") ? "LT2" : "LT3"} - {test.name}</option>)}</select><p className="mt-2 break-words text-xs text-muted">{scope === "all" ? "Runs LT1, LT2, LT3, and ST1." : contract.tests.find((test) => test.id === scope)?.purpose}</p></div>
         <div><div className="mb-2 text-sm font-semibold">Sample Templates</div><div className="flex flex-wrap gap-2"><Button className="inline-flex items-center gap-2 bg-signal text-white hover:bg-[#438bd8]" onClick={() => download(`${workflow.id}.json`, JSON.stringify(contract.example_payload, null, 2), "application/json")}><FileJson size={16} />JSON</Button><Button className="inline-flex items-center gap-2 bg-signal text-white hover:bg-[#438bd8]" onClick={() => {const keys=contract.record_fields.map((field)=>field.key); const rows=recordsFrom(contract.example_payload); download(`${workflow.id}.csv`, [keys.map(csvCell).join(","), ...rows.map((row)=>keys.map((key)=>csvCell(row[key])).join(","))].join("\n"), "text/csv");}}><Download size={16} />CSV</Button></div></div>
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-2"><Button className="inline-flex items-center gap-2 bg-signal text-white hover:bg-[#438bd8]" disabled={busy} onClick={() => void validate()}><CheckCircle2 size={16} />{busy ? "Checking..." : "Validate Evidence"}</Button><Button className="inline-flex items-center gap-2" disabled={busy || !validation?.can_run} onClick={() => void run()}><Play size={16} />{busy ? "Working..." : "Run Evaluation"}</Button></div>
+      <div className="mt-5 flex flex-wrap gap-2"><Button className="inline-flex items-center gap-2 bg-signal text-white hover:bg-[#438bd8]" disabled={busy} onClick={() => void validate()}><CheckCircle2 size={16} />{busy ? "Checking..." : "Validate Evidence"}</Button><Button className="inline-flex items-center gap-2" disabled={busy || !validation?.can_run || (needsConsent && !consent)} onClick={() => void run()}><Play size={16} />{busy ? "Working..." : "Run Evaluation"}</Button></div>
 
       {error ? <div className="mt-4 flex gap-2 rounded-md border border-risk/30 bg-risk/10 p-3 text-sm text-risk"><XCircle className="shrink-0" size={18} /><span>{error}</span></div> : null}
       {validation ? <div className="mt-5"><div className="mb-2 text-sm font-semibold">Evidence Validation</div><div className="grid gap-2">{validation.tests.map((test) => <div className={`rounded-md border p-3 text-sm ${statusTone(test.status)}`} key={test.test_id}><div className="font-semibold">{test.test_id} - {test.status}</div><p className="mt-1 text-xs opacity-90">{test.message}</p></div>)}</div>{validation.issues.length ? <div className="mt-3 space-y-1 text-xs text-muted">{validation.issues.map((issue, index) => <p key={`${issue.field}-${issue.row}-${index}`}>{issue.severity.toUpperCase()}: {issue.row ? `Row ${issue.row}, ` : ""}{issue.field ? `${issue.field}: ` : ""}{issue.message}</p>)}</div> : <p className="mt-3 text-xs text-trust">No structural evidence issues found.</p>}</div> : null}

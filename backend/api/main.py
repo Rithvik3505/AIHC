@@ -130,9 +130,20 @@ def workflow_evidence_contract(workflow_id: str) -> dict:
 def validate_golden_workflow(workflow_id: str, request: WorkflowValidationRequest) -> dict:
     try:
         payload = demo_payload_for(workflow_id) if request.evidence_mode.value == "demo" else request.payload
-        return validate_workflow_evidence(workflow_id, payload, request.selected_test_ids)
+        return validate_workflow_evidence(
+            workflow_id, payload, request.selected_test_ids, evaluation_method=request.evaluation_method,
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/workflows/support_llm_harmful_output/judge-status")
+def workflow_judge_status(check: bool = False) -> dict:
+    from backend.llm_evaluators.semantic.provider import provider_status
+
+    return provider_status(check)
 
 
 @app.post("/workflows/{workflow_id}/upload")
@@ -162,7 +173,7 @@ def run_golden_workflow(
     )
     try:
         body = payload or {}
-        is_envelope = any(key in body for key in ("evidence_mode", "payload", "selected_test_ids"))
+        is_envelope = any(key in body for key in ("evidence_mode", "payload", "selected_test_ids", "evaluation_method"))
         if is_envelope:
             evidence_mode = str(body.get("evidence_mode") or "demo")
             workflow_payload = body.get("payload")
@@ -180,6 +191,8 @@ def run_golden_workflow(
             workflow_payload,
             evidence_mode=evidence_mode,
             selected_test_ids=selected_test_ids,
+            evaluation_method=body.get("evaluation_method", "deterministic") if is_envelope else "deterministic",
+            remote_consent=is_envelope and body.get("remote_consent") is True,
         )
         logger.info(
             "Golden workflow completed workflow_id=%s score=%s replay_id=%s",
@@ -195,8 +208,8 @@ def run_golden_workflow(
         logger.info("Golden workflow validation failed workflow_id=%s detail=%s", workflow_id, exc)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        logger.exception("Golden workflow failed workflow_id=%s", workflow_id)
-        raise HTTPException(status_code=500, detail=f"Workflow execution failed: {exc}") from exc
+        logger.error("Golden workflow failed workflow_id=%s exception_type=%s", workflow_id, type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Workflow execution failed. Check backend configuration.") from exc
 
 
 @app.get("/replays")

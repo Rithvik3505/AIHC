@@ -239,6 +239,7 @@ class WorkflowValidationRequest(BaseModel):
     evidence_mode: EvidenceMode = EvidenceMode.manual
     payload: dict[str, Any] = Field(default_factory=dict)
     selected_test_ids: list[str] = Field(default_factory=list)
+    evaluation_method: Literal["deterministic", "hybrid"] = "deterministic"
 
 
 class EvaluationResponse(BaseModel):

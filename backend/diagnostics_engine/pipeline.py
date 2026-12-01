@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from backend.diagnostics_engine.test_specific import evaluate_test
+from collections.abc import Callable
+
+from backend.diagnostics_engine.test_specific import DiagnosticResult, evaluate_test
 from backend.schemas.models import EvaluationMetadata, EvaluationRequest, EvaluationResponse, TestOutput
 from backend.scoring_engine.scorer import aggregate_outputs
 from backend.taxonomy_engine.taxonomy import find_use_case
@@ -14,7 +16,11 @@ def _dump_model(model: object) -> dict:
     return dict(model)  # type: ignore[arg-type]
 
 
-def run_evaluation(request: EvaluationRequest) -> EvaluationResponse:
+def run_evaluation(
+    request: EvaluationRequest,
+    *,
+    evaluator: Callable[[str, dict], DiagnosticResult] = evaluate_test,
+) -> EvaluationResponse:
     _, _, practice_item, use_case_item = find_use_case(
         request.ai_system, request.pillar, request.practice, request.use_case
     )
@@ -32,7 +38,7 @@ def run_evaluation(request: EvaluationRequest) -> EvaluationResponse:
 
     outputs: list[TestOutput] = []
     for test in tests:
-        result = evaluate_test(test["id"], request.payload)
+        result = evaluator(test["id"], request.payload)
         outputs.append(
             TestOutput(
                 score=result.score,

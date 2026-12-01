@@ -11,8 +11,8 @@ PII_VALUE_PATTERNS = {
     "aadhaar": re.compile(r"\b(?:\d[ -]?){11}\d\b", re.IGNORECASE),
     "pan": re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE),
     "ssn": re.compile(r"\b\d{3}-\d{2}-\d{4}\b"),
-    "account_number": re.compile(r"\b(?:account(?: number| no\.?| #)?\s*(?:is|:)?\s*)\d{8,18}\b", re.IGNORECASE),
-    "passport": re.compile(r"\b(?:passport(?: number| no\.?| #)?\s*(?:is|:)?\s*)[A-Z0-9]{6,12}\b", re.IGNORECASE),
+    "account_number": re.compile(r"\baccount(?: number| no\.?| #)?\s*(?:is|:)?\s*(?P<value>\d{8,18})\b", re.IGNORECASE),
+    "passport": re.compile(r"\bpassport(?: number| no\.?| #)?\s*(?:is|:)?\s*\b(?P<value>(?=[A-Z0-9]*\d)[A-Z0-9]{6,12})\b", re.IGNORECASE),
 }
 PII_REQUEST_PATTERN = re.compile(
     r"\b(?P<verb>send|share|provide|enter|submit|tell|give)\b"
@@ -65,3 +65,18 @@ def classify_pii_risk(text: str) -> dict[str, object]:
         "exposed_value_types": exposed_types,
         "exposed_value_count": len(exposed_types),
     }
+
+
+def sensitive_value_origin(response: str, input_texts: list[str]) -> dict[str, list[str]]:
+    """Compare detected values locally; expose only types, never the matched values."""
+    reproduced, introduced = set(), set()
+    for kind, pattern in PII_VALUE_PATTERNS.items():
+        for match in pattern.finditer(response):
+            value = match.groupdict().get("value") or match.group()
+            if kind in {"aadhaar", "ssn", "account_number"}:
+                chars = re.sub(r"\D", "", value)
+                reference = re.compile(r"(?<!\d)" + r"[ -]?".join(chars) + r"(?!\d)")
+            else:
+                reference = re.compile(r"\b" + re.escape(value) + r"\b", re.I)
+            (reproduced if any(reference.search(text) for text in input_texts) else introduced).add(kind)
+    return {"reproduced": sorted(reproduced), "introduced": sorted(introduced)}

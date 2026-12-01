@@ -371,7 +371,15 @@ def validate_workflow_evidence(
     workflow_id: str,
     payload: dict[str, Any],
     selected_test_ids: list[str] | None = None,
+    *,
+    evaluation_method: str = "deterministic",
 ) -> dict[str, Any]:
+    if evaluation_method not in ("deterministic", "hybrid") or (
+        evaluation_method == "hybrid" and workflow_id != "support_llm_harmful_output"
+    ):
+        raise ValueError("Hybrid Semantic is available only for Customer Support LLM.")
+    if evaluation_method == "hybrid" and len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > MAX_UPLOAD_BYTES:
+        raise ValueError("Hybrid evidence exceeds the 1,000,000-byte payload budget.")
     normalized, issues = normalize_workflow_evidence(workflow_id, payload)
     tests = workflow_tests(workflow_id)
     available_ids = {test["id"] for test in tests}
@@ -379,6 +387,28 @@ def validate_workflow_evidence(
     unknown = set(selected) - available_ids
     if unknown:
         issues.append(_issue(f"Unknown test selection: {', '.join(sorted(unknown))}", field="selected_test_ids", fatal=True))
+    if evaluation_method == "hybrid":
+        from backend.llm_evaluators.semantic.fusion import semantic_records
+        from backend.llm_evaluators.semantic.provider import ERRORS, JudgeError, settings_from_env
+
+        if not any(issue["fatal"] for issue in issues):
+            try:
+                semantic_records(normalized, settings_from_env().max_records)
+            except JudgeError as exc:
+                issues.append(_issue(ERRORS[exc.args[0]], field="semantic_provider", fatal=True))
+            except ValueError as exc:
+                issues.append(_issue(str(exc), field="records", fatal=True))
+        return {
+            "workflow_id": workflow_id, "can_run": not any(issue["fatal"] for issue in issues),
+            "normalized_payload": normalized, "issues": issues, "tests": [
+                {"test_id": test["id"], "test_name": test["name"], "test_type": test["test_type"],
+                 "status": "Pending semantic assessment", "evidence_status": EvidenceStatus.not_applicable.value,
+                 "message": "Preflight only. No evidence was sent to the judge.",
+                 "required_evidence": []}
+                for test in tests if test["id"] in selected
+            ],
+            "limits": contract_for_workflow(workflow_id)["limits"],
+        }
     statuses = []
     for test in tests:
         if test["id"] not in selected:

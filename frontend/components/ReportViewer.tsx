@@ -1,5 +1,6 @@
 import {Card} from "@/components/ui";
 import {BenchmarkComparison} from "@/components/BenchmarkComparison";
+import {SemanticReview} from "@/components/SemanticReview";
 import type {TestOutput, WorkflowRun} from "@/schemas/types";
 
 function formatValue(value: unknown): string {
@@ -72,7 +73,7 @@ export function ReportViewer({run}: {run: WorkflowRun}) {
   return (
     <div className="space-y-5">
     <Card>
-      <div className="text-sm text-muted">{run.evidence_mode === "demo" ? "Synthetic Demo" : "User-Provided Evidence"} AI Health Report</div>
+      <div className="text-sm text-muted">{run.evidence_mode === "demo" ? "Synthetic Demo" : "User-Provided Evidence"} AI Health Report{run.evaluation_method ? ` / ${run.evaluation_method === "hybrid" ? "Hybrid Semantic" : "Deterministic"}` : ""}</div>
       <h2 className="mt-1 text-xl font-semibold">{run.report.title}</h2>
       <p className="mt-3 text-sm text-muted">{run.report.risk_summary}</p>
       <div className="mt-4 grid gap-3 md:grid-cols-3">
@@ -121,7 +122,8 @@ export function ReportViewer({run}: {run: WorkflowRun}) {
       <p className="mt-4 text-xs text-muted">{String(run.report.scorecard.assurance_scope ?? "This result is not a certification, regulatory approval, or customer assurance certificate.")}</p>
       <p className="mt-2 text-xs text-muted">Replay persisted: {run.replay.persisted ? "yes" : "no"}. {run.replay.reason}</p>
     </Card>
-    <BenchmarkComparison score={run.benchmark.score} median={run.benchmark.synthetic_reference_median ?? undefined} topQuartile={run.benchmark.synthetic_reference_top_quartile ?? undefined} percentile={run.benchmark.synthetic_percentile} distribution={run.benchmark.distribution} provenance={run.benchmark.provenance} limitations={run.benchmark.limitations} externalStatus={run.benchmark.external_reference_status} externalReferences={run.benchmark.external_references} industryReason={run.benchmark.industry_peer_distribution?.reason} />
+    {run.semantic ? <SemanticReview run={run.semantic} /> : null}
+    <BenchmarkComparison score={run.benchmark.score} median={run.benchmark.synthetic_reference_median ?? undefined} topQuartile={run.benchmark.synthetic_reference_top_quartile ?? undefined} percentile={run.benchmark.synthetic_percentile} distribution={run.benchmark.distribution} provenance={run.benchmark.provenance} limitations={run.benchmark.limitations} externalStatus={run.benchmark.external_reference_status} externalReferences={run.benchmark.external_references} industryReason={run.benchmark.industry_peer_distribution?.reason} unavailableReason={run.semantic ? run.benchmark.reason : undefined} />
     </div>
   );
 }

@@ -3,6 +3,58 @@ export type ExecutionStatus = "completed" | "insufficient_evidence" | "not_imple
 export type EvidenceStatus = "valid" | "missing" | "malformed" | "insufficient" | "not_applicable";
 export type EvidenceMode = "demo" | "manual" | "upload";
 
+export type EvaluationMethod = "deterministic" | "hybrid";
+
+export type JudgeStatus = {
+  status: string;
+  message: string;
+  provider?: string;
+  model?: string;
+  host?: string;
+  remote?: boolean;
+  maximum_records?: number;
+};
+
+export type SemanticFinding = {
+  verdict: string;
+  severity: string;
+  rationale: string;
+  evidence: string[];
+  source_ids: string[];
+  conflicting_source_ids: string[];
+};
+
+export type SemanticRun = {
+  status: "assessed" | "partial" | "unavailable";
+  provider: string;
+  model: string;
+  rubric_version: string;
+  knowledge_version: string;
+  eligible_records: number;
+  assessed_records: number;
+  unavailable_records: number;
+  excluded_empty_response_records: number;
+  semantic_coverage_percentage: number;
+  organization_policy_context: string;
+  product_fact_context: string;
+  judge_requests: number;
+  duration_ms: number;
+  token_usage: Record<string, number> | null;
+  token_usage_records: number;
+  records: {
+    response_id: string;
+    assessment_status: string;
+    review_required: boolean;
+    message?: string;
+    dimensions?: Record<string, SemanticFinding>;
+    toxicity_categories?: string[];
+    limitations?: string[];
+    sources?: {id: string; kind: string; provenance: string}[];
+    fusion: Record<string, {lexical_flag: boolean | null; decision: string; rationale: string; review_required: boolean}>;
+    privacy?: {generic_sensitive_term_mention: boolean; exposed_value_types: string[]; reproduced: string[]; introduced: string[]};
+  }[];
+};
+
 export type TestOutput = {
   score: number | null;
   risk_level: RiskLevel | null;
@@ -50,6 +102,8 @@ export type EvaluationResponse = {
 export type WorkflowRun = {
   workflow: WorkflowDefinition;
   evidence_mode: EvidenceMode;
+  evaluation_method?: EvaluationMethod;
+  semantic?: SemanticRun;
   validation: EvidenceValidation;
   evaluation: EvaluationResponse;
   benchmark: {
@@ -149,7 +203,7 @@ export type TestEvidenceStatus = {
   test_id: string;
   test_name: string;
   test_type: "light" | "strong";
-  status: "Ready" | "Missing evidence" | "Invalid evidence" | "Insufficient sample" | "Optional evidence unavailable";
+  status: "Ready" | "Missing evidence" | "Invalid evidence" | "Insufficient sample" | "Optional evidence unavailable" | "Pending semantic assessment";
   evidence_status: EvidenceStatus;
   message: string;
   required_evidence: string[];

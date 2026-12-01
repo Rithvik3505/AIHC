@@ -14,7 +14,8 @@ export function BenchmarkComparison({
   percentile,
   externalStatus,
   externalReferences,
-  industryReason
+  industryReason,
+  unavailableReason
 }: {
   score: number | null;
   median?: number;
@@ -26,6 +27,7 @@ export function BenchmarkComparison({
   externalStatus?: string;
   externalReferences?: BenchmarkReference[];
   industryReason?: string;
+  unavailableReason?: string | null;
 }) {
   const data = distribution.map((value, index) => ({peer: index + 1, score: value}));
   const hasDistribution = data.length > 0;
@@ -35,13 +37,13 @@ export function BenchmarkComparison({
       <div className="mb-3 flex items-start justify-between gap-4">
         <div>
           <div className="text-sm font-semibold">Synthetic Reference Comparison</div>
-          <div className="mt-1 text-sm text-muted">
+          {!unavailableReason ? <div className="mt-1 text-sm text-muted">
             AIHC synthetic median {median ?? "N/A"} / top quartile {topQuartile ?? "N/A"} / percentile {percentile ?? "N/A"}
-          </div>
+          </div> : null}
         </div>
         <div className="rounded-md bg-signal/10 px-3 py-2 text-sm text-signal">You: {score === null ? "N/A" : score}</div>
       </div>
-      <div className="h-56">
+      {unavailableReason ? <p className="text-sm text-muted">{unavailableReason}</p> : <div className="h-56">
         {hasDistribution ? (
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data}>
@@ -57,7 +59,7 @@ export function BenchmarkComparison({
             No benchmark distribution is available for this workflow.
           </div>
         )}
-      </div>
+      </div>}
       {provenance ? <p className="mt-3 text-xs text-muted">{provenance}</p> : null}
       {limitations?.length ? <p className="mt-2 text-xs text-muted">{limitations.join(" / ")}</p> : null}
       <div className="mt-4 border-t border-white/10 pt-4">
