@@ -15,3 +15,4 @@ Chronological implementation reports for work performed by Codex in this reposit
 8. [Phase 2C Evaluator Correctness Hardening](08_phase_2c_evaluator_correctness_hardening.md)
 9. [Golden Workflow User Testing And Benchmark Provenance](09_golden_workflow_user_testing_and_benchmark_provenance.md)
 10. [GW4 Hybrid Semantic Evaluator Foundation](10_gw4_semantic_evaluator_foundation.md)
+11. [GW4 Local Judge Setup and Validation](11_gw4_local_judge_validation.md)

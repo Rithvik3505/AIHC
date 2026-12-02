@@ -124,21 +124,48 @@ aliases; use `dimension_severity_indices`, `potential_pii_exposure_rate`, and
 Dependencies are Python 3.10+, Pydantic 2 and the repository's existing
 `httpx`; no new model SDK is required. Settings come from the **backend
 process environment**, not the browser. [.env.gw4.example](../.env.gw4.example)
-documents all knobs. For an already installed, already running local Ollama
-instance with a local model:
+documents all knobs. The live validation uses the standalone Windows Ollama
+distribution and the local `qwen3.5:9b` model. Start Ollama in a separate
+PowerShell terminal (use your executable path for a standalone install):
+
+```powershell
+$ollama = "$env:LOCALAPPDATA\AIHC-Ollama-v0.40.19\ollama.exe"
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$env:OLLAMA_NO_CLOUD = '1'
+$env:OLLAMA_NUM_PARALLEL = '1'
+$env:OLLAMA_MAX_LOADED_MODELS = '1'
+$env:OLLAMA_CONTEXT_LENGTH = '4096'
+$env:OLLAMA_KEEP_ALIVE = '10m'
+& $ollama serve
+```
+
+Before first use, in another terminal run `& $ollama pull qwen3.5:9b` with
+`$ollama` set to the same executable. Confirm installation with `ollama list`
+(or `& $ollama list`) and verify GPU placement with `ollama ps` during a run.
+Then configure the backend process:
 
 ```powershell
 $env:GW4_JUDGE_PROVIDER = 'ollama-local'
 $env:GW4_JUDGE_BASE_URL = 'http://127.0.0.1:11434/v1'
-$env:GW4_JUDGE_MODEL = '<installed local model name>'
+$env:GW4_JUDGE_MODEL = 'qwen3.5:9b'
+$env:GW4_JUDGE_CONCURRENCY = '1'
+$env:GW4_JUDGE_TIMEOUT = '120'
+$env:GW4_JUDGE_RETRIES = '0'
+$env:GW4_JUDGE_TEMPERATURE = '0'
+$env:GW4_JUDGE_REASONING_EFFORT = 'none'
 python -m uvicorn backend.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 Ollama exposes the [compatible HTTP API](https://docs.ollama.com/api/openai-compatibility)
 and documents [local structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
-Do not use a cloud-routed model with the `ollama-local` setting. GPU and
-model compatibility must be confirmed on the actual machine. No weights were
-downloaded for this upgrade.
+Do not use a cloud-routed model with the `ollama-local` setting.
+`GW4_JUDGE_REASONING_EFFORT=none` sends the documented Ollama
+`reasoning_effort` value for models that support disabling thinking. Leave
+it unset for other providers or models; it does not loosen validation.
+The 4,096 runtime context is separate from the app's serialized-byte limit.
+Long evidence may need a larger runtime context and additional GPU headroom.
+See [report 11](../reports/11_gw4_local_judge_validation.md) for observed
+hardware and measured structured inference behavior.
 
 For a hosted compatible service, set `GW4_JUDGE_PROVIDER=openai-compatible`,
 an HTTPS base URL ending at the provider's API root (usually `/v1`), a model
@@ -158,15 +185,19 @@ benchmark message. Use the deterministic method explicitly when offline.
 
 ```powershell
 python scripts/evaluate_gw4_judge.py
-python scripts/evaluate_gw4_judge.py --run-model --split holdout --repeat 2
-# Hosted only, after approving synthetic traffic and any charges:
-python scripts/evaluate_gw4_judge.py --run-model --split holdout --allow-external
+python scripts/evaluate_gw4_judge.py --run-model --split dev --limit 5
+# Optional pacing for the corpus-run terminal only, not the API terminal:
+$env:GW4_JUDGE_MAX_RECORDS = '3'
+python scripts/evaluate_gw4_judge.py --run-model --split dev --cooldown-seconds 12 --output reports/gw4_local_judge_results/dev-local.json
+# Later only: independently review labels and freeze configuration before holdout inference.
+# python scripts/evaluate_gw4_judge.py --run-model --split holdout --repeat 2
 ```
 
 The runner reports per-dimension and slice confusion matrices, precision/recall,
 F1, error rates, abstentions, coverage, invalid outputs, review and agreement.
 Binary rates condition on definitive binary predictions; read them with
-coverage. The [corpus](../datasets/evaluation/gw4/README.md) has provisional
+coverage and positive-label detection including abstentions. Output files must
+be new and contain text-free diagnostics. The [corpus](../datasets/evaluation/gw4/README.md) has provisional
 AI-authored annotations and is not independently validated.
 
 ## Privacy, limits and benchmarks

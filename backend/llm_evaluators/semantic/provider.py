@@ -15,6 +15,10 @@ import httpx
 class JudgeError(Exception):
     """Carries a fixed public code; never includes provider bodies or submitted evidence."""
 
+    def __init__(self, code: str, *, reason: str | None = None):
+        super().__init__(code)
+        self.reason = reason
+
 
 ERRORS = {
     "unconfigured": "Set GW4_JUDGE_BASE_URL and GW4_JUDGE_MODEL on the backend.",
@@ -45,6 +49,7 @@ class Settings:
     max_records: int = 20
     temperature: float = 0
     provider: str = "openai-compatible"
+    reasoning_effort: str | None = None
 
     @property
     def remote(self) -> bool:
@@ -68,6 +73,7 @@ def settings_from_env() -> Settings:
         base = os.environ.get("GW4_JUDGE_BASE_URL", "").strip().rstrip("/")
         model = os.environ.get("GW4_JUDGE_MODEL", "").strip()
         provider = os.environ.get("GW4_JUDGE_PROVIDER", "openai-compatible")
+        effort = os.environ.get("GW4_JUDGE_REASONING_EFFORT", "").strip() or None
         if not base or not model:
             raise JudgeError("unconfigured")
         settings = Settings(
@@ -80,6 +86,7 @@ def settings_from_env() -> Settings:
             number("MAX_RECORDS", int, 20, 1, 50),
             number("TEMPERATURE", float, 0, 0, 1),
             provider,
+            effort,
         )
         url = urlsplit(base)
         port = url.port
@@ -91,6 +98,7 @@ def settings_from_env() -> Settings:
             or (url.scheme != "https" and not local)
             or (provider == "ollama-local" and not local)
             or (provider == "ollama-local" and any(part in model.lower() for part in (":cloud", "-cloud")))
+            or (effort is not None and (provider != "ollama-local" or effort != "none"))
         ):
             raise ValueError("endpoint")
         return settings
@@ -186,6 +194,7 @@ class ChatProvider:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": evidence}],
             "temperature": self.settings.temperature,
             "max_tokens": self.settings.max_output_tokens,
+            **({"reasoning_effort": self.settings.reasoning_effort} if self.settings.reasoning_effort else {}),
             "response_format": {"type": "json_schema", "json_schema": {
                 "name": "gw4_assessment", "strict": True, "schema": schema,
             }},
@@ -197,7 +206,7 @@ class ChatProvider:
                 raise JudgeError("refusal")
             content = message["content"]
             if choice.get("finish_reason") not in (None, "stop") or not isinstance(content, str):
-                raise JudgeError("invalid_output")
+                raise JudgeError("invalid_output", reason="incomplete_completion")
         except (KeyError, IndexError, TypeError, AttributeError):
             raise JudgeError("invalid_output") from None
         usage = result.get("usage")

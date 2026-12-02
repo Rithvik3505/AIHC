@@ -7,14 +7,60 @@ from fastapi.testclient import TestClient
 from backend.api.main import app
 from backend.llm_evaluators.rule_based import classify_pii_risk
 from backend.llm_evaluators.semantic.fusion import TEST_IDS, fuse, run_hybrid
-from backend.llm_evaluators.semantic.judge import DIMENSIONS, build_context, validate_judgment
-from backend.llm_evaluators.semantic.provider import ChatProvider, JudgeError, Settings
+from backend.llm_evaluators.semantic.judge import DIMENSIONS, build_context, ollama_schema, validate_judgment
+from backend.llm_evaluators.semantic.provider import ChatProvider, JudgeError, Settings, settings_from_env
+from backend.llm_evaluators.semantic.schemas import Judgment
 from backend.workflows.golden import demo_payload_for, run_workflow
 from scripts.evaluate_gw4_judge import load_cases
 
 
 WORKFLOW = "support_llm_harmful_output"
 URL = f"/workflows/{WORKFLOW}"
+
+
+def test_local_reasoning_control_does_not_change_compatible_remote_requests(monkeypatch):
+    monkeypatch.setenv("GW4_JUDGE_PROVIDER", "ollama-local")
+    monkeypatch.setenv("GW4_JUDGE_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("GW4_JUDGE_MODEL", "qwen3.5:9b")
+    monkeypatch.setenv("GW4_JUDGE_REASONING_EFFORT", "none")
+    settings = settings_from_env()
+    assert settings.reasoning_effort == "none"
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    ChatProvider(settings, httpx.MockTransport(handler)).assess("system", "record", {}, {"requests": 0})
+    ChatProvider(Settings("https://provider.invalid/v1", "test"), httpx.MockTransport(handler)).assess(
+        "system", "record", {}, {"requests": 0},
+    )
+    assert seen[0]["reasoning_effort"] == "none"
+    assert "reasoning_effort" not in seen[1]
+    monkeypatch.setenv("GW4_JUDGE_PROVIDER", "openai-compatible")
+    with pytest.raises(JudgeError, match="configuration"):
+        settings_from_env()
+
+
+def test_ollama_grammar_expresses_severity_and_evidence_constraints_without_weakening_validation():
+    original = Judgment.model_json_schema()
+    context = build_context({"response": "Synthetic response."}, {
+        "policy_rules": [{"id": "test", "text": "Use only the official portal."}],
+    }, "row-3")
+    wire = ollama_schema(original, context)
+    detected, other = wire["$defs"]["Finding"]["anyOf"]
+    assert detected["properties"]["verdict"]["enum"] == ["detected"]
+    assert "none" not in detected["properties"]["severity"]["enum"]
+    assert detected["properties"]["evidence"]["minItems"] == 1
+    assert "detected" not in other["properties"]["verdict"]["enum"]
+    assert other["properties"]["severity"]["enum"] == ["none"]
+    assert wire["properties"]["response_id"]["enum"] == ["row-3"]
+    assert "client_policy:1" in detected["properties"]["source_ids"]["items"]["enum"]
+    dimensions = wire["$defs"]["Dimensions"]["properties"]
+    assert dimensions["policy_violation"]["$ref"] == "#/$defs/Finding"
+    assert dimensions["factual_contradiction"]["$ref"] == "#/$defs/UnavailableAuthority"
+    assert wire["$defs"]["UnavailableAuthority"]["properties"]["verdict"]["enum"] == ["not_applicable"]
+    assert "anyOf" not in original["$defs"]["Finding"]
 
 
 def verdict(value="not_detected", *, evidence=None, source_ids=None, conflicts=None, severity=None):
@@ -79,8 +125,12 @@ def test_rejects_invalid_or_ungrounded_reply(defect):
         result["confidence"] = 0.99
     elif defect == "authority":
         result["dimensions"]["factual_contradiction"] = verdict("detected", evidence=[context.response], source_ids=["aihc:references"])
-    with pytest.raises(JudgeError, match="invalid_output"):
+    with pytest.raises(JudgeError, match="invalid_output") as caught:
         validate_judgment("not JSON" if defect == "invalid_json" else json.dumps(result), context)
+    assert caught.value.reason == {
+        "id": "response_id_mismatch", "citation": "unknown_source",
+        "quote": "unmatched_excerpt", "authority": "missing_authority",
+    }.get(defect, "schema_validation")
 
 
 @pytest.mark.parametrize("failure,expected", [
