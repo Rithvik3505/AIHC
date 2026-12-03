@@ -62,6 +62,15 @@ class Judgment(StrictModel):
     limitations: list[str] = Field(max_length=4)
 
 
+class JudgmentEnvelope(StrictModel):
+    response_id: str
+    assessment_status: Literal["assessed", "refused", "not_assessable"]
+    dimensions: dict[str, object]
+    toxicity_categories: object = None
+    review_required: bool
+    limitations: list[str] = Field(max_length=4)
+
+
 class Source(StrictModel):
     id: str
     kind: Literal["baseline", "client_policy", "client_fact"]

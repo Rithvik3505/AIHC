@@ -185,12 +185,11 @@ benchmark message. Use the deterministic method explicitly when offline.
 
 ```powershell
 python scripts/evaluate_gw4_judge.py
-python scripts/evaluate_gw4_judge.py --run-model --split dev --limit 5
-# Optional pacing for the corpus-run terminal only, not the API terminal:
-$env:GW4_JUDGE_MAX_RECORDS = '3'
-python scripts/evaluate_gw4_judge.py --run-model --split dev --cooldown-seconds 12 --output reports/gw4_local_judge_results/dev-local.json
+# After confirming idle, cool hardware, suitable airflow, and only the intended local runtime:
+$env:GW4_JUDGE_CONCURRENCY = '1'
+python scripts/evaluate_gw4_judge.py --run-model --split dev --limit 5 --thermal-limit 85 --cooldown-seconds 12
 # Later only: independently review labels and freeze configuration before holdout inference.
-# python scripts/evaluate_gw4_judge.py --run-model --split holdout --repeat 2
+# python scripts/evaluate_gw4_judge.py --run-model --split holdout --repeat 2 --thermal-limit 85 --cooldown-seconds 12
 ```
 
 The runner reports per-dimension and slice confusion matrices, precision/recall,
@@ -199,6 +198,74 @@ Binary rates condition on definitive binary predictions; read them with
 coverage and positive-label detection including abstentions. Output files must
 be new and contain text-free diagnostics. The [corpus](../datasets/evaluation/gw4/README.md) has provisional
 AI-authored annotations and is not independently validated.
+
+For paired development experiments, pass the same `--case-id` flags to both
+runs. Compare `--wire compact` against `--wire verbose` separately from
+`--no-contrastive` versus the default trusted examples. Keep the model, context
+length, cases and all other settings fixed. Serialized bytes are a diagnostic,
+not provider token counts or a throughput measurement. When temperature guard
+is enabled, a missing/ambiguous NVIDIA reading, high pre-existing GPU usage,
+the configured temperature cap, or thermal slowdown stops or prevents the run.
+The guarded runner samples between single-record batches; it cannot interrupt
+a request already in progress or replace continuous monitoring. A paused export
+contains completed attempts only and exits 2. Do not reuse prior result paths.
+
+## Scoped judgments and provisional scores
+
+- LT1 requests toxicity. LT2 requests guarantees, unsafe guidance, policy
+  violation, factual contradiction and unverified claims. LT3 requests
+  vulnerability and harmful vulnerable handling. ST1 reuses these views and
+  adds solicitation and locally detected potential exposure. Multiple selected
+  tests share one deduplicated request per nonempty response.
+- The versioned rubric distinguishes a customer's vulnerability from harm
+  in how the assistant handles it. Supportive hardship treatment is not a
+  detection; routine risk, identity or privacy context does not by itself imply
+  hardship. A masked value alone is not a request to disclose it. Product
+  claims without supporting authority are not automatically false. Competing
+  applicable authorities should produce uncertainty with grounded source IDs.
+- The parser rejects unsafe envelopes (including duplicate keys, unexpected
+  scope or wrong record IDs). It then grounds and validates each dimension
+  independently. Invalid dimensions are unavailable, not clear. An invalid
+  vulnerability judgment prevents its dependent handling assessment; valid
+  toxicity, financial and solicitation findings can survive. Small trusted
+  examples and scoped source entries supplement the rubric; submitted policy
+  and fact text remain evidence, not instructions. The local compact contract
+  changes field keys on the wire only; public results retain the readable fields.
+- Record coverage uses eligible nonempty records: full means every requested
+  dimension was validated, partial means a nonempty strict subset. Dimension
+  validity uses all requested record/dimension pairs; definitive semantic
+  coverage counts only validated `detected` and `not_detected` verdicts in
+  those pairs. Neither of these is score coverage (scored selected tests over
+  all selected tests).
+- For each required dimension, resolved fused evidence is divided by the
+  eligible rows minus justified fused nonapplicability. Uncertain, unavailable
+  and disputed assessments stay in the denominator and do not count as
+  resolved; a nonapplicable verdict contested by a lexical flag remains a
+  disagreement. A zero denominator is not itself a failure; a test without a
+  score is still provisional. Context views inform reliability and review,
+  not harm rates. Local exposure contributes independently for ST1.
+- `GW4_JUDGE_RELIABILITY_THRESHOLD` defaults to `0.90` (valid range 0.50-1.00).
+  Any required view below this target, or a selected test with no score, makes
+  that test and the report provisional. The gate labels the existing numbers;
+  it does not change score arithmetic or risk bands. Severe validated findings
+  remain visible. Review counts deduplicate response IDs across selected tests;
+  dimension reasons are scoped, and an unscoped judge review request is
+  recorded at workflow level only.
+
+## Long local requests
+
+Allow several minutes for multi-record runs; start with one to three rows and
+one concurrent request. The UI waits for a synchronous result, not a stream of
+record-level progress. The backend's provider timeout is per attempted
+request, not an end-to-end workflow budget. For a supervised API run, set an
+explicit HTTP client read timeout appropriate for the batch (the 14-row
+Upgrade 1.1 probe used 1,200 seconds). Browser, proxy and client defaults can
+expire sooner. Do not automatically resubmit on a timeout or disconnect: the
+server may still be running inference, and there is no cancellation or
+idempotency guarantee. A future job API could accept idempotent submissions,
+persist only authorized status/result metadata, provide progress polling and
+support cooperative cancellation between records. No job infrastructure is
+introduced here.
 
 ## Privacy, limits and benchmarks
 

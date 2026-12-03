@@ -1,0 +1,8 @@
+{
+  "split": "dev",
+  "purpose": "Fixed original development disagreements and controls for paired evaluations; not holdout or ground truth.",
+  "case_ids": [
+    "G001", "G008", "G010", "G020", "G025", "G026", "G027", "G028",
+    "G031", "G039", "G043", "G047", "G051", "G056", "G060", "G063", "G069"
+  ]
+}

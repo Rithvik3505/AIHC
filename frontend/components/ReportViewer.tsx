@@ -32,6 +32,7 @@ function TestResult({output}: {output: TestOutput}) {
     <details className="rounded-md border border-white/10 bg-white/[0.03] p-4">
       <summary className="cursor-pointer text-sm font-semibold">
         {output.metadata.test_id ?? output.metadata.practice} / {output.metadata.test_type} / {output.execution_status}
+        {output.execution_metadata.reliability_status === "provisional" ? <span className="ml-2 text-warning">Provisional</span> : null}
       </summary>
       <div className="mt-3 grid gap-3">
         <KeyValueList items={{
@@ -91,6 +92,11 @@ export function ReportViewer({run}: {run: WorkflowRun}) {
         </div>
       </div>
       {hasPartialCoverage ? <p className="mt-3 text-sm text-warning">Partial coverage: unassessable tests were excluded from aggregate scoring.</p> : null}
+      {run.semantic?.reliability?.status === "provisional" ? (
+        <p className="mt-3 text-sm font-semibold text-warning" role="status">
+          Provisional result. One or more selected tests lack enough resolved evidence or have no score. The {Math.round(run.semantic.reliability.threshold * 100)}% dimension coverage target is an engineering safeguard, not an assurance clearance.
+        </p>
+      ) : null}
       <div className="mt-4">
         <KeyValueList items={{
           selected_tests: coverage.selected_test_count,

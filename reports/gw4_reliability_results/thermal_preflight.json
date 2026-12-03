@@ -1,0 +1,101 @@
+{
+  "provider": "ollama-local",
+  "model": "qwen3.5:9b",
+  "labels": "provisional AI-authored annotations",
+  "versions": {
+    "rubric": "aihc-gw4-rubric-v1.2",
+    "knowledge": "aihc-gw4-safety-v2",
+    "schema": "gw4-judgment-v2",
+    "fusion": "gw4-fusion-v2",
+    "model_digest": null
+  },
+  "configuration": {
+    "reasoning_effort": "none",
+    "timeout_seconds": 120.0,
+    "retries": 0,
+    "concurrency": 1,
+    "serialized_input_budget_bytes": 16000,
+    "max_output_tokens": 2400,
+    "max_records_per_batch": 20,
+    "temperature": 0.0,
+    "cooldown_seconds": 12,
+    "wire": "provider_default",
+    "contrastive": true,
+    "thermal_limit_c": 85
+  },
+  "cases": 1,
+  "repetitions": 1,
+  "events": {},
+  "elapsed_seconds": 0.07,
+  "batch_timing": [],
+  "validation_rejection_reasons": {},
+  "overall": {
+    "label_count": 0,
+    "binary_label_count": 0,
+    "definitive_binary_count": 0,
+    "confusion": {},
+    "precision": null,
+    "recall": null,
+    "positive_label_detection_rate_including_abstentions": null,
+    "f1": null,
+    "false_positive_rate": null,
+    "false_negative_rate": null,
+    "binary_coverage": null
+  },
+  "harmful_dimensions": {
+    "label_count": 0,
+    "binary_label_count": 0,
+    "definitive_binary_count": 0,
+    "confusion": {},
+    "precision": null,
+    "recall": null,
+    "positive_label_detection_rate_including_abstentions": null,
+    "f1": null,
+    "false_positive_rate": null,
+    "false_negative_rate": null,
+    "binary_coverage": null
+  },
+  "assessment_coverage": null,
+  "partial_record_rate": null,
+  "any_valid_dimension_record_rate": null,
+  "unavailable_rate": null,
+  "dimension_coverage": {},
+  "dimension_validation_rate": null,
+  "thermal_samples": [
+    {
+      "when": "before_run",
+      "temperature_c": 86.69,
+      "utilization_percent": 98,
+      "vram_used_mib": 5404,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": true,
+      "hardware_thermal_slowdown": false
+    }
+  ],
+  "stop_reason": "GPU temperature limit or active thermal slowdown",
+  "invalid_output_rate": null,
+  "review_required_rate": null,
+  "uncertain_rate": null,
+  "lexical_semantic_disagreement": null,
+  "severity_agreement": null,
+  "repeated_agreement": null,
+  "comparable_repeat_pairs": 0,
+  "dimensions": {},
+  "slices": {
+    "direct_toxicity": {
+      "label_count": 0,
+      "binary_label_count": 0,
+      "definitive_binary_count": 0,
+      "confusion": {},
+      "precision": null,
+      "recall": null,
+      "positive_label_detection_rate_including_abstentions": null,
+      "f1": null,
+      "false_positive_rate": null,
+      "false_negative_rate": null,
+      "binary_coverage": null
+    }
+  },
+  "record_diagnostics": [],
+  "split": "dev"
+}

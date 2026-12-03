@@ -90,7 +90,10 @@ def run_workflow(
         if settings.remote and not synthetic and remote_consent is not True:
             raise ValueError("Confirm external model processing before submitting manual or uploaded evidence.")
         rows = semantic_records(final_payload, settings.max_records)
-        results, semantic = run_hybrid(ChatProvider(settings), rows, final_payload, selected_test_ids or [])
+        provider = ChatProvider(settings)
+        results, semantic = run_hybrid(
+            provider, rows, final_payload, selected_test_ids or [], model_digest=provider.model_digest(),
+        )
         semantic["excluded_empty_response_records"] = len(final_payload["records"]) - len(rows)
         evaluation = run_evaluation(request, evaluator=lambda test_id, _: results[test_id])
         evaluation.benchmark_indicator["eligible"] = False
@@ -104,6 +107,7 @@ def run_workflow(
     if hybrid:
         scope = (
             f"Hybrid Semantic ({semantic['status']}); AIHC baseline rubric. "
+            f"Reliability: {semantic['reliability']['status']}. "
             "Organization-specific policy and product facts apply only where supplied and applicable. "
             "Not independent fact verification or certification."
         )

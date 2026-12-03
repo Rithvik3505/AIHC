@@ -50,6 +50,7 @@ class Settings:
     temperature: float = 0
     provider: str = "openai-compatible"
     reasoning_effort: str | None = None
+    reliability_threshold: float = .9
 
     @property
     def remote(self) -> bool:
@@ -87,6 +88,7 @@ def settings_from_env() -> Settings:
             number("TEMPERATURE", float, 0, 0, 1),
             provider,
             effort,
+            number("RELIABILITY_THRESHOLD", float, .9, .5, 1),
         )
         url = urlsplit(base)
         port = url.port
@@ -183,6 +185,27 @@ class ChatProvider:
             raise JudgeError("invalid_output")
         if not any(isinstance(item, dict) and item.get("id") == self.settings.model for item in data):
             raise JudgeError("model_missing")
+
+    def model_digest(self) -> str | None:
+        if self.settings.remote or not self.settings.base_url.endswith("/v1"):
+            return None
+        # Only the operator-configured local Ollama metadata endpoint is queried.
+        from urllib.parse import urljoin
+
+        try:
+            url = urljoin(self.settings.base_url + "/", "../api/tags")
+            with httpx.Client(timeout=min(3, self.settings.timeout), trust_env=False, transport=self.transport) as client:
+                response = client.get(url)
+                response.raise_for_status()
+                for item in response.json()["models"]:
+                    value = item.get("digest")
+                    if item.get("name") == self.settings.model and isinstance(value, str) and len(value) == 64 and all(
+                        c in "0123456789abcdef" for c in value
+                    ):
+                        return value
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        return None
 
     def assess(self, system: str, evidence: str, schema: dict, counters: dict) -> Reply:
         # Conservative UTF-8 budget plus framing overhead; not a provider token measurement.

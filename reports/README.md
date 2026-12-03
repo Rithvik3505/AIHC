@@ -16,3 +16,4 @@ Chronological implementation reports for work performed by Codex in this reposit
 9. [Golden Workflow User Testing And Benchmark Provenance](09_golden_workflow_user_testing_and_benchmark_provenance.md)
 10. [GW4 Hybrid Semantic Evaluator Foundation](10_gw4_semantic_evaluator_foundation.md)
 11. [GW4 Local Judge Setup and Validation](11_gw4_local_judge_validation.md)
+12. [GW4 Semantic Reliability and Inference Optimization](12_gw4_semantic_reliability_and_optimization.md)

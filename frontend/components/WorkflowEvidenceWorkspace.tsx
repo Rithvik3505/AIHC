@@ -239,6 +239,7 @@ export function WorkflowEvidenceWorkspace({workflow, onResult}: {workflow: Workf
         {hybrid ? <div className="mt-3 space-y-2 text-sm">
           <p>{judge?.model ? `${judge.model} · ${judge.remote ? "External or unverified local gateway" : "Operator-configured local Ollama"} (${judge.host})` : "Semantic provider"}</p>
           <p className="text-xs text-muted">{judge?.message ?? "Checking backend configuration..."} {judge?.maximum_records ? `Limit: ${judge.maximum_records} rows per hybrid run.` : ""}</p>
+          {busy ? <p className="text-xs text-muted" role="status">A semantic run can take several minutes. Closing this page does not cancel inference.</p> : null}
           {judge?.model ? <Button onClick={() => void checkJudge()} disabled={busy}>Check connectivity</Button> : null}
           {needsConsent && judge?.model ? <label className="flex items-start gap-2 text-xs text-warning"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /><span>I agree to send conversation and reference text to this model provider for this run. Supported identifiers are masked, but other sensitive information may remain. Provider retention policies may apply.</span></label> : null}
           {mode === "demo" && judge?.remote ? <p className="text-xs text-muted">Running Hybrid Semantic sends the synthetic demo to the configured provider.</p> : null}

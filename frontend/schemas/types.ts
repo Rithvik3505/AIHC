@@ -30,6 +30,15 @@ export type SemanticRun = {
   model: string;
   rubric_version: string;
   knowledge_version: string;
+  schema_version?: string;
+  fusion_version?: string;
+  model_digest?: string | null;
+  requested_dimensions?: string[];
+  fully_validated_records?: number;
+  partially_validated_records?: number;
+  dimension_coverage?: Record<string, number>;
+  reliability?: {status: "provisional" | "coverage_met"; threshold: number};
+  review_response_ids?: string[];
   eligible_records: number;
   assessed_records: number;
   unavailable_records: number;
@@ -46,6 +55,8 @@ export type SemanticRun = {
     assessment_status: string;
     review_required: boolean;
     message?: string;
+    dimension_errors?: Record<string, {code: string; path: string}>;
+    review_reasons?: {dimension: string | null; code: string}[];
     dimensions?: Record<string, SemanticFinding>;
     toxicity_categories?: string[];
     limitations?: string[];
