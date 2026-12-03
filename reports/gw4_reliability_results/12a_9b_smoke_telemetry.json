@@ -1,0 +1,177 @@
+{
+  "model": "qwen3.5:9b",
+  "events": [],
+  "samples": [
+    {
+      "temperature_c": 55.54,
+      "utilization_percent": 9,
+      "vram_used_mib": 1159,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 0.06,
+      "ram_available_mib": 11897,
+      "models": []
+    },
+    {
+      "temperature_c": 55.8,
+      "utilization_percent": 8,
+      "vram_used_mib": 1135,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 2.12,
+      "ram_available_mib": 11726,
+      "models": []
+    },
+    {
+      "temperature_c": 57.46,
+      "utilization_percent": 14,
+      "vram_used_mib": 6000,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 4.17,
+      "ram_available_mib": 10913,
+      "models": []
+    },
+    {
+      "temperature_c": 56.23,
+      "utilization_percent": 14,
+      "vram_used_mib": 5990,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 6.23,
+      "ram_available_mib": 10820,
+      "models": []
+    },
+    {
+      "temperature_c": 56.4,
+      "utilization_percent": 9,
+      "vram_used_mib": 7142,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 8.28,
+      "ram_available_mib": 10649,
+      "models": []
+    },
+    {
+      "temperature_c": 80.87,
+      "utilization_percent": 100,
+      "vram_used_mib": 7368,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 10.36,
+      "ram_available_mib": 10729,
+      "models": [
+        {
+          "name": "qwen3.5:9b",
+          "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+          "size": 5606337412,
+          "size_vram": 5606337412,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "temperature_c": 75.25,
+      "utilization_percent": 95,
+      "vram_used_mib": 7373,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 12.44,
+      "ram_available_mib": 10668,
+      "models": [
+        {
+          "name": "qwen3.5:9b",
+          "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+          "size": 5606337412,
+          "size_vram": 5606337412,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "temperature_c": 76.85,
+      "utilization_percent": 95,
+      "vram_used_mib": 7368,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 14.5,
+      "ram_available_mib": 10675,
+      "models": [
+        {
+          "name": "qwen3.5:9b",
+          "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+          "size": 5606337412,
+          "size_vram": 5606337412,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "temperature_c": 77.54,
+      "utilization_percent": 94,
+      "vram_used_mib": 7371,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 16.58,
+      "ram_available_mib": 10677,
+      "models": [
+        {
+          "name": "qwen3.5:9b",
+          "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+          "size": 5606337412,
+          "size_vram": 5606337412,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "temperature_c": 78.46,
+      "utilization_percent": 95,
+      "vram_used_mib": 7373,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 18.67,
+      "ram_available_mib": 10673,
+      "models": [
+        {
+          "name": "qwen3.5:9b",
+          "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+          "size": 5606337412,
+          "size_vram": 5606337412,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "temperature_c": 76.02,
+      "utilization_percent": 68,
+      "vram_used_mib": 7373,
+      "vram_total_mib": 8188,
+      "software_thermal_slowdown": false,
+      "hardware_thermal_slowdown": false,
+      "elapsed_s": 20.73,
+      "ram_available_mib": 10681,
+      "models": [
+        {
+          "name": "qwen3.5:9b",
+          "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+          "size": 5606337412,
+          "size_vram": 5606337412,
+          "context_length": 4096
+        }
+      ]
+    }
+  ],
+  "continuous_sample_interval_seconds": 2,
+  "exit_code": 0
+}

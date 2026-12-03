@@ -17,3 +17,6 @@ Chronological implementation reports for work performed by Codex in this reposit
 10. [GW4 Hybrid Semantic Evaluator Foundation](10_gw4_semantic_evaluator_foundation.md)
 11. [GW4 Local Judge Setup and Validation](11_gw4_local_judge_validation.md)
 12. [GW4 Semantic Reliability and Inference Optimization](12_gw4_semantic_reliability_and_optimization.md)
+13. [GW4 Revised Live Validation and Model Comparison](13_gw4_revised_live_validation_and_model_comparison.md)
+14. [GW4 Thermal-Aware Validation and 4B Evaluation](14_gw4_thermal_aware_validation_and_4b_evaluation.md)
+15. [GW4 Bounded 4B Model Compatibility Diagnosis](15_gw4_model_compatibility_diagnosis.md)

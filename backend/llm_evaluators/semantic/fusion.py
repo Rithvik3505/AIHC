@@ -7,7 +7,7 @@ from backend.diagnostics_engine.test_specific import (
     DiagnosticResult, _completed, _not_assessable, evaluate_test, evaluator_config_for, privacy_details,
 )
 from backend.llm_evaluators.semantic.judge import DIMENSIONS, SCHEMA_VERSION, VERSION, assess_records, knowledge_pack
-from backend.llm_evaluators.semantic.provider import Provider
+from backend.llm_evaluators.semantic.provider import Provider, Settings
 from backend.schemas.models import EvidenceStatus
 
 
@@ -131,14 +131,24 @@ def run_hybrid(
     provider: Provider, rows: list[dict], payload: dict, selected: list[str],
     *, compact: bool | None = None, contrastive: bool = True, model_digest: str | None = None,
 ) -> tuple[dict, dict]:
+    _, requested, _ = assessment_plan(selected)
+    judgments, timing = assess_records(
+        provider, rows, payload, requested=requested, compact=compact, contrastive=contrastive,
+    )
+    return fuse_assessments(provider.settings, rows, payload, selected, judgments, timing, model_digest=model_digest)
+
+
+def fuse_assessments(
+    settings: Settings, rows: list[dict], payload: dict, selected: list[str],
+    judgments: list[dict], timing: dict, *, model_digest: str | None = None,
+) -> tuple[dict, dict]:
+    """Score already validated assessments against the original batch, without inference."""
     # The hybrid adapter uses the same Phase 2C functions for an independent baseline,
     # not a second implementation of the legacy checks or a model-generated score.
     baseline_payload = {**payload, "records": rows, "outputs": [], "responses": []}
     relevant, requested, scoped = assessment_plan(selected)
     lights = {key: evaluate_test(TEST_IDS[key], baseline_payload) for key in ("lt1", "lt2", "lt3") if key in relevant}
-    judgments, timing = assess_records(
-        provider, rows, payload, requested=requested, compact=compact, contrastive=contrastive,
-    )
+    judgments = [dict(judgment) for judgment in judgments]
     assessed = 0
     for record, judgment in zip(rows, judgments, strict=True):
         rid = record["response_id"]
@@ -221,11 +231,11 @@ def run_hybrid(
             name for name in names
             if summaries[name]["potentially_applicable_count"]
             and summaries[name]["assessed_count"] <
-            provider.settings.reliability_threshold * summaries[name]["potentially_applicable_count"]
+            settings.reliability_threshold * summaries[name]["potentially_applicable_count"]
         ]
         reliability = {
             "status": "provisional" if below or scores[key] is None else "coverage_met",
-            "threshold": provider.settings.reliability_threshold, "below_threshold_dimensions": below,
+            "threshold": settings.reliability_threshold, "below_threshold_dimensions": below,
             "blocking_records": {
                 name: summaries[name]["unresolved_response_ids"] for name in below
             },
@@ -265,7 +275,7 @@ def run_hybrid(
             deterministic=False, evaluation_method="hybrid", rubric_version=VERSION,
             algorithm="Scoped semantic judgments with independent grounding and deterministic fusion",
             knowledge_version=knowledge_pack()["version"], schema_version=SCHEMA_VERSION,
-            fusion_version=FUSION_VERSION, model=provider.settings.model, model_digest=model_digest,
+            fusion_version=FUSION_VERSION, model=settings.model, model_digest=model_digest,
             assessment_scope=list(names), reliability_status=reliability["status"],
         )
 
@@ -279,7 +289,7 @@ def run_hybrid(
         source["kind"] for row in judgments for source in row.get("sources", [])
     }
     metadata = {
-        "status": provider_status, "provider": provider.settings.provider, "model": provider.settings.model,
+        "status": provider_status, "provider": settings.provider, "model": settings.model,
         "rubric_version": VERSION, "knowledge_version": knowledge_pack()["version"],
         "schema_version": SCHEMA_VERSION, "fusion_version": FUSION_VERSION, "model_digest": model_digest,
         "requested_dimensions": list(requested),
@@ -299,7 +309,7 @@ def run_hybrid(
         "reliability": {
             "status": "provisional" if any(o.raw_metrics["reliability"]["status"] == "provisional"
                                             for o in outputs.values()) else "coverage_met",
-            "threshold": provider.settings.reliability_threshold,
+            "threshold": settings.reliability_threshold,
         },
         "review_response_ids": [row["response_id"] for row in judgments if row["review_required"]],
         "semantic_coverage_percentage": round(100 * assessed / len(rows), 2),

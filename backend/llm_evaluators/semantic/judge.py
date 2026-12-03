@@ -305,6 +305,7 @@ def ollama_schema(schema: dict, context: JudgeInput, *, compact: bool = False) -
 def assess_records(
     provider: Provider, records: list[dict], payload: dict, *, include_references: bool = True,
     requested: tuple[str, ...] = DIMENSIONS, contrastive: bool = True, compact: bool | None = None,
+    first_index: int = 0,
 ) -> tuple[list[dict], dict]:
     started = perf_counter()
     local = provider.settings.provider == "ollama-local"
@@ -344,7 +345,7 @@ def assess_records(
                     **({"validation_reason": exc.reason} if exc.reason else {})}, counters, usage
 
     with ThreadPoolExecutor(max_workers=provider.settings.concurrency) as pool:
-        results = list(pool.map(assess, enumerate(records)))
+        results = list(pool.map(assess, enumerate(records, first_index)))
     usage: dict[str, int] = {}
     for _, _, row_usage in results:
         for key, count in row_usage.items():
